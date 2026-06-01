@@ -1,0 +1,68 @@
+import { Events, EmbedBuilder } from 'discord.js';
+import { getSettings } from '../db/index.js';
+
+async function log(guild, embed) {
+  const s = await getSettings(guild.id);
+  if (!s.log_channel) return;
+  const ch = guild.channels.cache.get(s.log_channel);
+  ch?.send({ embeds: [embed.setTimestamp()] }).catch(() => {});
+}
+
+export const handlers = [
+  {
+    name: Events.GuildMemberRemove,
+    execute: (m) => log(m.guild, new EmbedBuilder().setColor(0xed4245)
+      .setAuthor({ name: 'Member Left', iconURL: m.user.displayAvatarURL() })
+      .setDescription(`${m.user.tag} (${m.id})`)),
+  },
+  {
+    name: Events.MessageDelete,
+    execute: (m) => {
+      if (!m.guild || m.author?.bot) return;
+      log(m.guild, new EmbedBuilder().setColor(0xed4245).setTitle('Message Deleted')
+        .setDescription(`**Author:** ${m.author ?? 'unknown'}\n**Channel:** ${m.channel}\n**Content:** ${m.content?.slice(0, 1000) || '*none*'}`));
+    },
+  },
+  {
+    name: Events.MessageUpdate,
+    execute: (oldM, newM) => {
+      if (!newM.guild || newM.author?.bot || oldM.content === newM.content) return;
+      log(newM.guild, new EmbedBuilder().setColor(0xfee75c).setTitle('Message Edited')
+        .setDescription(`**Author:** ${newM.author}\n**Channel:** ${newM.channel} | [Jump](${newM.url})`)
+        .addFields({ name: 'Before', value: (oldM.content || '*none*').slice(0, 1000) },
+                   { name: 'After', value: (newM.content || '*none*').slice(0, 1000) }));
+    },
+  },
+  {
+    name: Events.GuildBanAdd,
+    execute: (b) => log(b.guild, new EmbedBuilder().setColor(0x992d22).setTitle('Member Banned')
+      .setDescription(`${b.user.tag} (${b.user.id})`)),
+  },
+  {
+    name: Events.GuildBanRemove,
+    execute: (b) => log(b.guild, new EmbedBuilder().setColor(0x57f287).setTitle('Member Unbanned')
+      .setDescription(`${b.user.tag} (${b.user.id})`)),
+  },
+  {
+    name: Events.ChannelCreate,
+    execute: (c) => log(c.guild, new EmbedBuilder().setColor(0x57f287).setTitle('Channel Created').setDescription(`${c} (${c.name})`)),
+  },
+  {
+    name: Events.ChannelDelete,
+    execute: (c) => log(c.guild, new EmbedBuilder().setColor(0xed4245).setTitle('Channel Deleted').setDescription(`#${c.name}`)),
+  },
+  {
+    name: Events.GuildRoleCreate,
+    execute: (r) => log(r.guild, new EmbedBuilder().setColor(0x57f287).setTitle('Role Created').setDescription(`${r} (${r.name})`)),
+  },
+  {
+    name: Events.GuildRoleDelete,
+    execute: (r) => log(r.guild, new EmbedBuilder().setColor(0xed4245).setTitle('Role Deleted').setDescription(`${r.name}`)),
+  },
+];
+
+export const name = Events.ClientReady;
+export const once = true;
+export function execute(_, client) {
+  for (const h of handlers) client.on(h.name, h.execute);
+}

@@ -1,0 +1,42 @@
+import 'dotenv/config';
+import { Client, GatewayIntentBits, Partials, Collection } from 'discord.js';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { initDb } from './db/index.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildMessageReactions,
+  ],
+  partials: [Partials.Channel, Partials.Message, Partials.GuildMember],
+});
+
+client.commands = new Collection();
+
+// Load commands
+const cmdDir = join(__dirname, 'commands');
+for (const file of readdirSync(cmdDir).filter(f => f.endsWith('.js'))) {
+  const mod = await import(pathToFileURL(join(cmdDir, file)).href);
+  if (mod.data && mod.execute) client.commands.set(mod.data.name, mod);
+}
+
+// Load events
+const evtDir = join(__dirname, 'events');
+for (const file of readdirSync(evtDir).filter(f => f.endsWith('.js'))) {
+  const mod = await import(pathToFileURL(join(evtDir, file)).href);
+  if (mod.once) client.once(mod.name, (...args) => mod.execute(...args, client));
+  else client.on(mod.name, (...args) => mod.execute(...args, client));
+}
+
+await initDb();
+console.log('[db] ready');
+
+await client.login(process.env.DISCORD_TOKEN);
